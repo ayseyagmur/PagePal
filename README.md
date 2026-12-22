@@ -4,6 +4,21 @@ PagePal is a small, Kindle-like e-book reader built on a Blue Pill (STM32F103C8T
 
 It was built as the term project for EEE 212 (Microcontrollers and Embedded Systems), Fall 2026. All MCU peripherals (clock, GPIO, SPI, timers, EXTI, flash) are driven at register level, with no HAL.
 
+## Photos
+
+<table>
+  <tr>
+    <td align="center"><img src="images/home.jpg" width="250" alt="Home screen"><br>Home screen</td>
+    <td align="center"><img src="images/library.jpg" width="250" alt="Library"><br>Library</td>
+    <td align="center"><img src="images/reading.jpg" width="250" alt="Reading a book"><br>Reading a book</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="images/settings.jpg" width="250" alt="Settings"><br>Settings</td>
+    <td align="center"><img src="images/settings_night.jpg" width="250" alt="Settings in night mode"><br>Settings in night mode</td>
+    <td align="center"><img src="images/reading_night.jpg" width="250" alt="Reading in night mode"><br>Reading in night mode</td>
+  </tr>
+</table>
+
 ## Features
 
 - **Home screen** with Library and Settings.
@@ -24,6 +39,8 @@ It was built as the term project for EEE 212 (Microcontrollers and Embedded Syst
 | STM32F103C8T6 "Blue Pill" | 72 MHz from the 8 MHz HSE crystal |
 | MSP4021 4.0" TFT module | ST7796S + XPT2046 + microSD slot |
 | 2 push buttons | NEXT and PREV, to GND (internal pull-ups) |
+| Reset push button | External reset for the Blue Pill |
+| DIP switch | Power on/off |
 | microSD card | FAT32, books as ASCII `.TXT` files (8.3 names) |
 | ST-Link V2 | Flashing and debugging |
 
@@ -53,19 +70,18 @@ The LCD's SDO (MISO) pin is not used.
 ## Software
 
 ```
-firmware/
-  main.c          PagePal application, drivers for LCD, touch, SD card (SPI mode), flash settings
-  font8x16.h      8x16 ASCII font (0x20..0x7E), from Terminus
-  ff.c ff.h       FatFs R0.16 by ChaN (FAT32 file system)
-  ffconf.h        FatFs configuration (tiny, no LFN, CP437)
-  diskio.h        FatFs disk interface; implemented at the end of main.c
+main.c          PagePal application, drivers for LCD, touch, SD card (SPI mode), flash settings
+font8x16.h      8x16 ASCII font (0x20..0x7E), from Terminus
+ff.c ff.h       FatFs R0.16 by ChaN (FAT32 file system)
+ffconf.h        FatFs configuration (tiny, no LFN, CP437)
+diskio.h        FatFs disk interface; implemented at the end of main.c
 ```
 
 The SD card driver (CMD0/CMD8/ACMD41/CMD58/CMD17/CMD24 over SPI2) is written from scratch. FatFs sits on top of it via `disk_read` / `disk_write`.
 
 ### Building with Keil MDK
 
-1. Create a project for **STM32F103C8**, add `main.c` and `ff.c`, and put the `firmware/` folder on the include path.
+1. Create a project for **STM32F103C8**, add `main.c` and `ff.c`, and put the folder with the header files on the include path.
 2. Use the CMSIS `stm32f10x.h` device header and the startup file (from the Keil device pack).
 3. To stay under the 32 KB MDK-Lite limit, enable **Use MicroLIB**, optimisation **-Oz**, and **One ELF Section per Function**. The image is about 20 KB.
 4. Flash with ST-Link.
@@ -78,9 +94,9 @@ The SD card driver (CMD0/CMD8/ACMD41/CMD58/CMD17/CMD24 over SPI2) is written fro
 
 ## Preparing the SD card
 
-Format the card as FAT32 and copy up to 10 plain-text `.TXT` files to the root folder, with 8.3 names (for example `ALICE.TXT`). Printable ASCII is shown as is, tabs become 4 spaces, `\r` is ignored and other bytes are shown as `?`.
+Format the card as FAT32 and copy up to 10 plain-text `.TXT` files to the root folder, with 8.3 names (for example `ALICE.TXT`). Printable ASCII is shown as is, tabs become 4 spaces, `\r` is ignored, curly quotes and long dashes are shown as plain `"`, `'` and `-`, and other bytes are shown as `?`.
 
 ## Licenses
 
-- FatFs: © ChaN, FatFs license (BSD-style), see `firmware/LICENSE_FatFs.txt`.
+- FatFs: © ChaN, FatFs license (BSD-style), see `LICENSE_FatFs.txt`.
 - Font: derived from Terminus Font, SIL Open Font License 1.1.
