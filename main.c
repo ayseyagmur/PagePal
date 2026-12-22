@@ -8,7 +8,7 @@
    Files: this file + ff.c (FatFs R0.16), font8x16.h, ff.h, ffconf.h, diskio.h
    Display ST7796S : CS PA4, RST PA2, DC PA3, SCK PA5, MOSI PA7 (SPI1), LED PA1 (TIM2_CH2 PWM)
    Touch XPT2046   : T_CLK PB13, T_DIN PB15, T_DO PB14 (SPI2), T_CS PB12, T_IRQ PB10 (EXTI10)
-   microSD         : SD_CS PB11, shares SPI2 with touch
+   SD card         : SD_CS PB11, shares SPI2 with touch
    Buttons         : NEXT PB0 (EXTI0), PREV PB5 (EXTI5), to GND, internal pull-up
    Test pin        : PB8 HIGH while a page is drawn (oscilloscope) */
 
@@ -639,7 +639,7 @@ static uint8_t spi2_xfer(uint8_t b) {                 /* send one byte, receive 
     return (uint8_t)SPI2->DR;
 }
 
-/* ------------------------------------------------------------------ microSD driver (SPI mode, SPI2) */
+/* ------------------------------------------------------------------ SD driver (SPI mode, SPI2) */
 #define SD_CS_LOW()      (GPIOB->BRR  = (1U << 11))
 #define SD_CS_HIGH()     (GPIOB->BSRR = (1U << 11))
 
