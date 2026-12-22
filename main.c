@@ -332,17 +332,24 @@ static uint8_t  bk_buf[1024];                /* read buffer */
 static uint32_t bk_base = 0;                 /* file offset of the buffer */
 static uint8_t  bk_valid = 0;
 
-static int16_t src_byte(uint32_t p) {
+static char     cur_name[13];                /* open book name (8.3) */
+
+static uint8_t bk_fill(uint32_t base) {      /* read 1 KB of the book at base */
     UINT br;
+    return f_lseek(&bf, base) == FR_OK &&
+           f_read(&bf, bk_buf, sizeof(bk_buf), &br) == FR_OK && br != 0U;
+}
+
+static int16_t src_byte(uint32_t p) {
     if (p >= bk_size) return -1;
     if (!bk_valid || p < bk_base || p >= bk_base + sizeof(bk_buf)) {
         bk_base = p & ~(uint32_t)(sizeof(bk_buf) - 1U);
-        if (f_lseek(&bf, bk_base) != FR_OK ||
-            f_read(&bf, bk_buf, sizeof(bk_buf), &br) != FR_OK || br == 0) {
-            bk_valid = 0;
-            return -1;
+        bk_valid = bk_fill(bk_base);
+        if (!bk_valid) {                     /* read error: FatFs locks the file, so reopen it and retry */
+            (void)f_close(&bf);
+            if (f_open(&bf, cur_name, FA_READ) == FR_OK) bk_valid = bk_fill(bk_base);
         }
-        bk_valid = 1;
+        if (!bk_valid) return -1;
     }
     return bk_buf[p - bk_base];
 }
@@ -354,18 +361,33 @@ static char     lines[ROWS][COLS + 1];       /* the 27 lines of the shown page *
 static uint32_t page_start[MAX_PAGES];       /* start offset of every page in the text */
 static uint16_t total_pages = 0;
 static uint16_t cur_page = 0;                /* starts at 0, shown as +1 */
-static char     cur_name[13];                /* open book name (8.3) */
 
 static uint8_t is_break(int16_t c) {         /* characters that end a word */
     return (c < 0) || (c == ' ') || (c == '\t') || (c == '\n');
 }
 
+/* next character at p; UTF-8 curly quotes and dashes become ASCII (n = bytes used) */
+static int16_t src_char(uint32_t p, uint8_t *n) {
+    int16_t c = src_byte(p);
+    *n = 1;
+    if (c == 0xE2 && src_byte(p + 1) == 0x80) {
+        switch (src_byte(p + 2)) {
+        case 0x98: case 0x99: *n = 3; return '\'';   /* ‘ ’ */
+        case 0x9C: case 0x9D: *n = 3; return '"';    /* “ ” */
+        case 0x93: case 0x94: *n = 3; return '-';    /* – — */
+        default: break;
+        }
+    }
+    return c;
+}
+
 /* length of the word at p ('\r' not counted), at most COLS + 1 */
 static uint8_t word_len(uint32_t p) {
-    uint8_t n = 0;
+    uint8_t n = 0, k;
     int16_t c;
     while (n <= COLS) {
-        c = src_byte(p++);
+        c = src_char(p, &k);
+        p += k;
         if (is_break(c)) break;
         if (c != '\r') n++;
     }
@@ -380,7 +402,7 @@ static uint32_t eat_newline(uint32_t p) {
 
 /* lay out one page starting at offset p into out[][], return the next page offset */
 static uint32_t layout_page(uint32_t p, char out[ROWS][COLS + 1]) {
-    uint8_t row, col, i, len;
+    uint8_t row, col, i, len, k;
     uint8_t skip_spaces = 0;                 /* skip leading spaces after an automatic wrap */
     int16_t c = 0;
 
@@ -407,9 +429,9 @@ static uint32_t layout_page(uint32_t p, char out[ROWS][COLS + 1]) {
 
             /* copy the word (if longer than a line, what fits; the rest goes to the next line) */
             while (col < COLS) {
-                c = src_byte(p);
+                c = src_char(p, &k);
                 if (is_break(c)) break;
-                p++;
+                p += k;
                 if (c == '\r') continue;
                 out[row][col++] = (c >= 0x20 && c <= 0x7E) ? (char)c : '?';
             }
@@ -722,7 +744,7 @@ static uint8_t sd_init(void) {
 }
 
 /* read one 512-byte block (lba = block number). 1 = ok */
-static uint8_t sd_read_block(uint32_t lba, uint8_t *buf) {
+static uint8_t sd_read_once(uint32_t lba, uint8_t *buf) {
     uint32_t t;
     uint16_t i;
     uint8_t tok, ok = 0;
@@ -740,12 +762,22 @@ static uint8_t sd_read_block(uint32_t lba, uint8_t *buf) {
         }
     }
     sd_deselect();
-    if (!ok) sd_type = SD_NONE;                  /* card may be removed: force re-init */
     return ok;
 }
 
+/* read with retries; re-init the card after a failed try (one glitch must not stop the reader) */
+static uint8_t sd_read_block(uint32_t lba, uint8_t *buf) {
+    uint8_t n;
+    for (n = 0; n < 3; n++) {
+        if (sd_type == SD_NONE && sd_init() == SD_NONE) continue;
+        if (sd_read_once(lba, buf)) return 1;
+        sd_type = SD_NONE;
+    }
+    return 0;
+}
+
 /* write one 512-byte block. 1 = ok */
-static uint8_t sd_write_block(uint32_t lba, const uint8_t *buf) {
+static uint8_t sd_write_once(uint32_t lba, const uint8_t *buf) {
     uint16_t i;
     uint8_t resp, ok = 0;
     if (sd_type == SD_NONE) return 0;
@@ -761,8 +793,17 @@ static uint8_t sd_write_block(uint32_t lba, const uint8_t *buf) {
         if ((resp & 0x1F) == 0x05 && sd_wait_ready(500)) ok = 1;   /* wait until the write is done */
     }
     sd_deselect();
-    if (!ok) sd_type = SD_NONE;
     return ok;
+}
+
+static uint8_t sd_write_block(uint32_t lba, const uint8_t *buf) {
+    uint8_t n;
+    for (n = 0; n < 3; n++) {
+        if (sd_type == SD_NONE && sd_init() == SD_NONE) continue;
+        if (sd_write_once(lba, buf)) return 1;
+        sd_type = SD_NONE;
+    }
+    return 0;
 }
 
 static uint16_t tp_read(uint8_t cmd) {               /* command + 2 bytes -> 12-bit result */
@@ -1239,7 +1280,7 @@ DSTATUS disk_initialize(BYTE pdrv) {
 }
 
 DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count) {
-    if (pdrv != 0 || sd_type == SD_NONE) return RES_NOTRDY;
+    if (pdrv != 0) return RES_NOTRDY;
     while (count--) {
         if (!sd_read_block(sector++, buff)) return RES_ERROR;
         buff += 512;
@@ -1248,7 +1289,7 @@ DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count) {
 }
 
 DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count) {
-    if (pdrv != 0 || sd_type == SD_NONE) return RES_NOTRDY;
+    if (pdrv != 0) return RES_NOTRDY;
     while (count--) {
         if (!sd_write_block(sector++, buff)) return RES_ERROR;
         buff += 512;
@@ -1258,7 +1299,7 @@ DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count) {
 
 DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff) {
     (void)buff;
-    if (pdrv != 0 || sd_type == SD_NONE) return RES_NOTRDY;
+    if (pdrv != 0 || (sd_type == SD_NONE && sd_init() == SD_NONE)) return RES_NOTRDY;
     if (cmd == CTRL_SYNC) {                      /* pending write finished? */
         spi2_speed(SPI2_BR_SD_FAST);
         if (sd_select()) { sd_deselect(); return RES_OK; }
