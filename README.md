@@ -1,6 +1,6 @@
 # PagePal: a pocket e-book reader on STM32F103
 
-PagePal is a small, Kindle-like e-book reader built on a Blue Pill (STM32F103C8T6) and a 4.0" 480×320 SPI touch TFT (MSP4021: ST7796S display, XPT2046 resistive touch, microSD slot). It reads plain-text English books from a FAT32 microSD card, lays them out page by page with word wrapping, and remembers the last page of every book across power cycles.
+PagePal is a small, Kindle-like e-book reader built on a Blue Pill (STM32F103C8T6) and a 4.0" 480×320 SPI touch TFT (MSP4021: ST7796S display, XPT2046 resistive touch, SD slot). It reads plain-text English books from a FAT32 SD card, lays them out page by page with word wrapping, and remembers the last page of every book across power cycles.
 
 It was built as the term project for EEE 212 (Microcontrollers and Embedded Systems), Fall 2026. All MCU peripherals (clock, GPIO, SPI, timers, EXTI, flash) are driven at register level, with no HAL.
 
@@ -37,11 +37,11 @@ It was built as the term project for EEE 212 (Microcontrollers and Embedded Syst
 | Part | Notes |
 |---|---|
 | STM32F103C8T6 "Blue Pill" | 72 MHz from the 8 MHz HSE crystal |
-| MSP4021 4.0" TFT module | ST7796S + XPT2046 + microSD slot |
+| MSP4021 4.0" TFT module | ST7796S + XPT2046 + SD slot |
 | 2 push buttons | NEXT and PREV, to GND (internal pull-ups) |
 | Reset push button | External reset for the Blue Pill |
 | DIP switch | Power on/off |
-| microSD card | FAT32, books as ASCII `.TXT` files (8.3 names) |
+| SD card (4 GB) | FAT32, books as ASCII `.TXT` files (8.3 names) |
 | ST-Link V2 | Flashing and debugging |
 
 ### Wiring
