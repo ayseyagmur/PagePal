@@ -41,6 +41,8 @@ It was built as the term project for EEE 212 (Microcontrollers and Embedded Syst
 | 2 push buttons | NEXT and PREV, to GND (internal pull-ups) |
 | Reset push button | External reset for the Blue Pill |
 | DIP switch | Power on/off |
+| 3 × 1.5 V batteries | In series (4.5 V), so the device runs without a computer |
+| 5 V step-up regulator | Boosts the battery voltage to a stable 5 V |
 | SD card (4 GB) | FAT32, books as ASCII `.TXT` files (8.3 names) |
 | ST-Link V2 | Flashing and debugging |
 
